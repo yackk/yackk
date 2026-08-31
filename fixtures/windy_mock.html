@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Windy mock (test fixture)</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0b1e3d; overflow: hidden; }
+  #cookie-banner {
+    position: fixed; bottom: 0; left: 0; right: 0; background: #222; color: #fff;
+    padding: 12px; font-family: sans-serif; z-index: 10;
+  }
+  #play-btn {
+    position: fixed; top: 16px; left: 16px; z-index: 10; padding: 8px 16px;
+  }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+  <!-- Stands in for Windy's real cookie-consent banner so the capture code's
+       dismiss-banner selector logic gets exercised end-to-end. -->
+  <div id="cookie-banner">
+    We use cookies. <button onclick="document.getElementById('cookie-banner').remove()">Accept</button>
+  </div>
+
+  <!-- Stands in for Windy's forecast-timeline play control. -->
+  <button id="play-btn" title="Play" onclick="startAnimation()">Play</button>
+
+  <canvas id="radar" width="1280" height="720"></canvas>
+
+  <script>
+    const canvas = document.getElementById('radar');
+    const ctx = canvas.getContext('2d');
+    let running = false;
+    let drops = Array.from({length: 200}, () => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      speed: 4 + Math.random() * 6,
+    }));
+
+    function startAnimation() {
+      running = true;
+      document.getElementById('play-btn').remove();
+    }
+
+    function frame() {
+      ctx.fillStyle = '#0b1e3d';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (running) {
+        ctx.strokeStyle = 'rgba(120,180,255,0.8)';
+        for (const d of drops) {
+          ctx.beginPath();
+          ctx.moveTo(d.x, d.y);
+          ctx.lineTo(d.x, d.y + 10);
+          ctx.stroke();
+          d.y += d.speed;
+          if (d.y > canvas.height) d.y = 0;
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+    frame();
+  </script>
+</body>
+</html>
