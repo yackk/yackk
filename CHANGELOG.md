@@ -49,18 +49,83 @@ and doesn't give control over the exact overlay/zoom/timeline state a fixed
   the failure-is-reported-not-raised path (bad URL → `status: "failed"` with
   an error message, no crash, no fake output file).
 
-**Known risk (see ARCHITECTURE.md §4):** the cookie-banner and play-button CSS
-selectors in `windy_capture.py` are best-effort guesses (`title='Play'`,
-`.play-btn`, etc.), not verified against Windy's actual live DOM. If a real
-run's `capture_status.json` shows `"played_animation": false`, that's the
-first thing to fix — inspect the live page and update the selector lists.
+**Known risk at the time of the initial commit (now resolved — see the live
+verification update below):** the cookie-banner and play-button CSS selectors
+in `windy_capture.py` were best-effort guesses (`title='Play'`, `.play-btn`,
+etc.), not verified against Windy's actual live DOM.
 
 **ToU note:** per the task brief, Windy's terms permit commercial use of
 captured video as long as the material isn't substantially altered — not
 independently re-verified here (no network access to the terms page from this
 sandbox either, though the task brief already quotes the relevant clause).
 Whether automated *repeated* capture trips a separate anti-scraping clause is
-flagged as a low-priority follow-up, per the task brief.
+flagged as a low-priority follow-up, per the task brief. See the ToS update
+below for a new, more concrete data point on this question.
+
+---
+
+### Update — 2026-08-31: live smoke test against real Windy + fixes
+
+PR #1 was checked out and run against real internet (a separate local
+session, since this sandbox still blocks `windy.com`/`api.open-meteo.com`).
+Results:
+
+- `pytest tests/ -v` — 21/21 passed unchanged.
+- `python scripts/run_poc01.py --city Tokyo` — Open-Meteo call succeeded live
+  (`"data_source": "open-meteo (live)"`). Windy capture reported
+  `"status": "captured"` and produced a real 4.9MB mp4 — **but**
+  `"played_animation": false`, confirming the guessed selectors above didn't
+  match the real page.
+- A follow-up live DOM inspection (same local session, browser tools) found
+  the actual timeline control: `<div class="play-pause fg-yellow clickable
+  svelte-ri6yto checkbox--off">` — a `<div>`, not a `<button>`, with no
+  id/aria-label/title, so none of the three guessed selectors could ever have
+  matched. Playing state is the presence/absence of the `checkbox--off`
+  class, not something a click's success/failure tells you. The URL-based
+  centering (`?rain,{lat},{lon},{zoom}`) was confirmed to work correctly with
+  no search-box interaction needed. No cookie-consent banner appeared for
+  that session/region (may be region/consent-state dependent — the
+  best-effort dismiss logic is left in place, harmless either way).
+- Windy's own community forum (linked from a scraping-tool disclaimer found
+  during the same investigation) documents pressing the right-arrow key as
+  the recommended way to step the timeline when the play control can't be
+  driven directly — no official autoplay API exists.
+
+**Fixed in `windy_capture.py`:**
+- Replaced the three guessed selectors with the confirmed `.play-pause`
+  selector, and changed state detection from "did the click raise?" to
+  "is `checkbox--off` actually gone after clicking?" (`_try_play_timeline`).
+- Added `_step_timeline_with_arrow_keys` as an automatic fallback when the
+  play control doesn't confirm as playing, per the community-documented
+  workaround. `capture_status.json` now also records `"animation_method":
+  "play_button" | "arrow_keys"` so a real run's log makes clear which path
+  was taken.
+- Added `_perform_camera_movement`: a scripted zoom-in (wheel) + pan (drag,
+  via several intermediate mouse-move steps rather than a single jump — a
+  plain down/up with no movement was observed live to register as a map
+  click and pop open a location weather panel, which we don't want burned
+  into the recording) so captured footage isn't a static, flatly-framed map.
+- `fixtures/windy_mock.html` updated to mirror the real `.play-pause`/
+  `checkbox--off` structure; added `fixtures/windy_mock_no_controls.html`
+  (deliberately no play control) plus a new test so the arrow-key fallback
+  path is exercised for real, not just reasoned about.
+
+**ToS finding, flagged for PD decision (not resolved here):** while
+inspecting the live DOM, the disclaimer on a community Puppeteer-based Windy
+scraper (`jeroentvb/wind-scrape`) claims Windy's terms of use prohibit
+automated access to their content — a more concrete data point than what the
+task brief originally cited. This is spec section 16 item 2. **The user
+(acting as PD) reviewed this and accepted the risk to proceed with this POC**
+on 2026-08-31; this is not a substitute for an actual ToS/legal review before
+any production or scaled use, which is recorded here as still outstanding.
+
+**Still not independently verified from this sandbox:** the fixes above were
+validated by the reporting party (the local session), not re-run against
+live Windy from here. Re-run `scripts/run_poc01.py --city Tokyo` once more
+against the real site to confirm `capture_status.json` now shows
+`"played_animation": true"` and `"animation_method": "play_button"` (falling
+back to `"arrow_keys"` is an acceptable, not a failing, outcome) before
+treating this as fully closed.
 
 ### 2. Flow/Veo automated calling — research finding
 

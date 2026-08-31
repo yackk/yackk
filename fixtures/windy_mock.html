@@ -9,9 +9,11 @@
     position: fixed; bottom: 0; left: 0; right: 0; background: #222; color: #fff;
     padding: 12px; font-family: sans-serif; z-index: 10;
   }
-  #play-btn {
-    position: fixed; top: 16px; left: 16px; z-index: 10; padding: 8px 16px;
+  .play-pause {
+    position: fixed; top: 16px; left: 16px; z-index: 10; width: 32px; height: 32px;
+    background: #444;
   }
+  .play-pause.checkbox--off { background: #888; }
   canvas { display: block; }
 </style>
 </head>
@@ -22,14 +24,17 @@
     We use cookies. <button onclick="document.getElementById('cookie-banner').remove()">Accept</button>
   </div>
 
-  <!-- Stands in for Windy's forecast-timeline play control. -->
-  <button id="play-btn" title="Play" onclick="startAnimation()">Play</button>
+  <!-- Mirrors the real Windy timeline control confirmed live 2026-08-31:
+       a <div class="play-pause ... checkbox--off">, not a <button>. Playing
+       state is the presence/absence of checkbox--off, toggled on click. -->
+  <div class="play-pause checkbox--off" onclick="toggleAnimation()"></div>
 
   <canvas id="radar" width="1280" height="720"></canvas>
 
   <script>
     const canvas = document.getElementById('radar');
     const ctx = canvas.getContext('2d');
+    const playPause = document.querySelector('.play-pause');
     let running = false;
     let drops = Array.from({length: 200}, () => ({
       x: Math.random() * canvas.width,
@@ -37,10 +42,20 @@
       speed: 4 + Math.random() * 6,
     }));
 
-    function startAnimation() {
-      running = true;
-      document.getElementById('play-btn').remove();
+    function toggleAnimation() {
+      running = !running;
+      playPause.classList.toggle('checkbox--off', !running);
     }
+
+    // Mirrors the arrow-key timeline-stepping fallback Windy's community
+    // forum recommends: each press nudges the frame forward once, even
+    // while paused, so the fallback path in windy_capture.py has something
+    // real to verify against.
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') {
+        for (const d of drops) d.y += d.speed;
+      }
+    });
 
     function frame() {
       ctx.fillStyle = '#0b1e3d';
