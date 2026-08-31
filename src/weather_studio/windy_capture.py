@@ -44,7 +44,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .config import CITY_COORDS, LOCAL_CHROMIUM_PATH, LOCAL_FFMPEG_FALLBACK_PATH
+from .config import CITY_COORDS, LOCAL_CHROMIUM_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +79,29 @@ _PLAYING_INDICATOR_ABSENT_CLASS = "checkbox--off"
 
 
 def _resolve_ffmpeg() -> str:
-    return shutil.which("ffmpeg") or LOCAL_FFMPEG_FALLBACK_PATH
+    """Find an ffmpeg binary that can mux to mp4.
+
+    Prefers a system `ffmpeg` on PATH. Falls back to the static build from the
+    `imageio-ffmpeg` package (a dev dependency) when no system ffmpeg is
+    installed - this keeps the capture working on a bare macOS/Windows/Linux
+    dev machine without requiring `brew`/`apt` access. Playwright's own
+    bundled ffmpeg is deliberately not used here: it's built with only the
+    webm/image2 muxers enabled (for Playwright's internal video recording),
+    not mp4, so it can record the browser session but can't produce the mp4
+    this pipeline needs.
+    """
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception as exc:
+        raise RuntimeError(
+            "No ffmpeg found: not on PATH and the imageio-ffmpeg fallback is "
+            "unavailable. Install system ffmpeg, or `pip install imageio-ffmpeg`."
+        ) from exc
 
 
 def _resolve_chromium() -> str | None:

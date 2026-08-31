@@ -21,8 +21,7 @@ CITY_COORDS: dict[str, CityLocation] = {
 
 FORECAST_HOURS = 48
 
-# Chromium/ffmpeg shipped in this dev environment. Production deployments should
-# just rely on `playwright install chromium` + a system `ffmpeg` on PATH instead;
-# these are only used as a fallback when those aren't found (see windy_capture.py).
+# Chromium shipped in this dev environment. Production deployments should just
+# rely on `playwright install chromium` instead; this is only used as a
+# fallback when that isn't found (see windy_capture.py).
 LOCAL_CHROMIUM_PATH = "/opt/pw-browsers/chromium"
-LOCAL_FFMPEG_FALLBACK_PATH = "/opt/pw-browsers/ffmpeg-1011/ffmpeg-linux"
