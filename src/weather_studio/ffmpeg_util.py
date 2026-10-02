@@ -23,6 +23,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 
 def resolve_ffmpeg() -> str:
@@ -57,6 +58,14 @@ def probe_duration_sec(path) -> float:
     ffprobe isn't bundled by imageio-ffmpeg, and requiring a second binary
     just for duration would reintroduce the same portability trap as the
     original hardcoded ffmpeg path)."""
+    path = Path(path)
+    if not path.exists():
+        # Checked up front rather than left to ffmpeg's own error: ffmpeg's
+        # stderr for a missing file is dominated by its library-version
+        # banner, which previously made the raised error noisy and buried
+        # the one line ("No such file or directory") that actually matters.
+        raise RuntimeError(f"Could not determine duration of {path}: file does not exist")
+
     ffmpeg = resolve_ffmpeg()
     result = subprocess.run(
         [ffmpeg, "-i", str(path)],

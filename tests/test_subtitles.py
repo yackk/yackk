@@ -77,3 +77,13 @@ def test_write_captions_srt_from_words(tmp_path):
     content = out_path.read_text(encoding="utf-8")
     assert "이번 주말 도쿄 여행, 날씨 괜찮을까요?" in content
     assert len(cues) == 2
+
+
+def test_generate_captions_empty_or_whitespace_script_does_not_crash():
+    # degrades gracefully to one empty cue spanning the full narration
+    # duration, rather than raising - found while auditing edge cases
+    # 2026-10-02, no real-world caller produces this today (script.py always
+    # returns non-empty text) but it's cheap to pin down.
+    for script_text in ("", "   "):
+        cues = subtitles.generate_captions(script_text, narration_duration_sec=10.0)
+        assert cues == [{"start": 0.0, "end": 10.0, "text": ""}]
