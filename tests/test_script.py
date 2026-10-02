@@ -197,10 +197,19 @@ def test_travel_tip_uses_temp_pool_when_filled_and_not_rainy():
     assert tip in _TEMP_ADVISORY_POOLS["t30"]
 
 
-def test_travel_tip_falls_back_to_generic_when_band_unfilled():
-    # 26도 -> tier "t25", pool not filled yet -> old generic fallback
+def test_travel_tip_falls_back_to_generic_below_all_temp_bands():
+    # 20도 -> tier "mild" (below the lowest band, 25도) -> no pool -> old generic fallback
     mild_weather = {
-        "temperature": {"max": 26.0},
+        "temperature": {"max": 20.0},
         "precipitation": {"hours_with_rain": 0, "max_probability_pct": 5},
     }
     assert _travel_tip(mild_weather) == "가벼운 겉옷 하나면 충분해요."
+
+
+def test_travel_tip_uses_each_filled_temp_band():
+    for tier_temp, tier_name in [(25.0, "t25"), (27.0, "t27"), (29.0, "t29"), (30.0, "t30"), (33.0, "t33"), (35.0, "t35")]:
+        weather = {
+            "temperature": {"max": tier_temp},
+            "precipitation": {"hours_with_rain": 0, "max_probability_pct": 5},
+        }
+        assert _travel_tip(weather) in _TEMP_ADVISORY_POOLS[tier_name]
