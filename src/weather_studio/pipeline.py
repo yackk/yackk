@@ -10,7 +10,8 @@ section 12:
       shotlist.json
       windy/shot01.mp4 (+ capture_status.json)
       stock/ (+ stock_assets.db)
-      ai/ (+ manual_intervention_manifest.json when Veo isn't callable)
+      ai/ (+ manual_intervention_manifest.json when Veo isn't callable,
+           + higgsfield_manifest.json as an additional fulfillment option)
       narration.wav
       captions.srt
       final/output.mp4 (+ assembly_status.json)
@@ -24,7 +25,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from . import editor, flow_veo, narration as narration_mod, script as script_mod
+from . import editor, flow_veo, higgsfield_shots, narration as narration_mod, script as script_mod
 from . import shotlist as shotlist_mod, stock_tagger, subtitles, weather as weather_mod
 from .windy_capture import capture_windy_video, write_capture_status
 
@@ -90,6 +91,13 @@ def run_poc01(
 
     logger.info("[6/9] Attempting Flow/Veo AI shot generation")
     ai_results = flow_veo.generate_ai_shots(shotlist_data, ai_dir, client_factory=veo_client_factory)
+    # Additive, not a replacement: writes higgsfield_manifest.json alongside
+    # flow_veo's own manifest, but only for "ai" scenes flow_veo didn't
+    # already fill - a second fulfillment option, not a duplicate request
+    # (see higgsfield_shots.py docstring).
+    generated_scene_ids = {r["scene_id"] for r in ai_results if r["status"] == "generated"}
+    unfilled_scenes = [s for s in shotlist_data["scenes"] if s["scene_id"] not in generated_scene_ids]
+    higgsfield_shots.write_higgsfield_manifest(unfilled_scenes, ai_dir)
 
     logger.info("[7/9] Generating narration audio")
     narration_status = narration_mod.synthesize_narration(
