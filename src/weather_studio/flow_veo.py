@@ -144,7 +144,9 @@ def write_manual_intervention_manifest(entries: list[dict[str, Any]], ai_dir: Pa
     manifest_path = Path(ai_dir) / "manual_intervention_manifest.json"
     manifest = {
         "instructions": (
-            "Veo API generation was not available for these shots. Open Flow "
+            "FALLBACK path (GPT/PD review 2026-10-02: Higgsfield is now primary for "
+            "these scenes - try ai/higgsfield_manifest.json first, if present). Veo "
+            "API generation was not available for these shots. Open Flow "
             "(labs.google/flow), generate each clip using the given prompt, "
             "and save the result at the given output_path. Re-run the "
             "pipeline afterward to pick up the files."

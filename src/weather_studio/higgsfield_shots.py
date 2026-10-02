@@ -59,10 +59,15 @@ def build_higgsfield_entries(scenes: list[dict[str, Any]], ai_dir: Path) -> list
 
 
 def write_higgsfield_manifest(scenes: list[dict[str, Any]], ai_dir: Path) -> Path | None:
-    """Write ai_dir/higgsfield_manifest.json (alongside flow_veo.py's own
-    manual_intervention_manifest.json - this is an additional fulfillment
-    option, not a replacement). Returns None (writes nothing) if there are
-    no "ai" scenes to fill.
+    """Write ai_dir/higgsfield_manifest.json, alongside flow_veo.py's own
+    manual_intervention_manifest.json.
+
+    Priority decided by GPT/PD review 2026-10-02 (see CHANGELOG.md, PM 로그
+    응답대상:2026-10-02 12:14): Higgsfield is the PRIMARY fulfillment path
+    for "ai" scenes - live-verified, unlike flow_veo.py's Veo path, which
+    stays wired up as a fallback rather than being removed (avoids a single
+    point of failure if Higgsfield pricing/availability changes). Returns
+    None (writes nothing) if there are no "ai" scenes left to fill.
     """
     entries = build_higgsfield_entries(scenes, ai_dir)
     if not entries:
@@ -73,6 +78,8 @@ def write_higgsfield_manifest(scenes: list[dict[str, Any]], ai_dir: Path) -> Pat
     manifest_path = ai_dir / "higgsfield_manifest.json"
     manifest = {
         "instructions": (
+            "PRIMARY path for these scenes (flow_veo.py's manual_intervention_manifest.json, "
+            "if present, is the fallback - Veo has never been live-verified in this project). "
             "Generate each entry's prompt via Higgsfield (model/params given below), "
             "save the result at output_path, then re-run the pipeline to pick it up. "
             "An MCP-connected Claude Code session can call its `generate_video` tool "

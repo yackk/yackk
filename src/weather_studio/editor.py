@@ -73,6 +73,11 @@ def resolve_scene_source(scene: dict[str, Any], out_dir: Path, stock_files: list
         candidate = out_dir / "windy" / "shot01.mp4"
         return candidate if candidate.exists() else None
     if source_type == "ai":
+        # Same ai/{scene_id}.mp4 convention regardless of which fulfillment
+        # path produced it - flow_veo.py's Veo call, a human following
+        # manual_intervention_manifest.json, or higgsfield_shots.py's
+        # manifest (primary path per GPT/PD review 2026-10-02). No branching
+        # needed here: whichever file lands at this path wins.
         candidate = out_dir / "ai" / f"{scene['scene_id']}.mp4"
         return candidate if candidate.exists() else None
     if source_type == "stock":

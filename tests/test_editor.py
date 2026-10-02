@@ -1,8 +1,10 @@
+import json
 import wave
+from pathlib import Path
 
 import pytest
 
-from weather_studio import editor, ffmpeg_util, subtitles
+from weather_studio import editor, ffmpeg_util, higgsfield_shots, subtitles
 
 _SHOTLIST = {
     "scenes": [
@@ -34,6 +36,25 @@ def test_resolve_scene_source_windy_and_ai(tmp_path):
     assert editor.resolve_scene_source(windy_scene, tmp_path, []) == tmp_path / "windy" / "shot01.mp4"
     assert editor.resolve_scene_source(ai_scene, tmp_path, []) == tmp_path / "ai" / "scene_03.mp4"
     assert editor.resolve_scene_source(missing_ai_scene, tmp_path, []) is None
+
+
+def test_resolve_scene_source_picks_up_higgsfield_fulfilled_file(tmp_path):
+    """higgsfield_shots.py names its manifest entries' output_path using the
+    same ai/{scene_id}.mp4 convention editor.py already looks for - once a
+    human/session fulfills the manifest and drops the file there, no code
+    change is needed on the editor.py side (GPT/PD review 2026-10-02: this
+    is now the primary fulfillment path for "ai" scenes)."""
+    ai_scene = {"scene_id": "scene_03", "source_type": "ai", "description": "Tokyo clear skyline, cinematic"}
+
+    manifest_path = higgsfield_shots.write_higgsfield_manifest([ai_scene], tmp_path / "ai")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    expected_output_path = Path(manifest["entries"][0]["output_path"])
+
+    # simulate fulfillment: a human/session generated the clip and saved it
+    # exactly where the manifest said to
+    expected_output_path.write_bytes(b"fake-higgsfield-mp4-bytes")
+
+    assert editor.resolve_scene_source(ai_scene, tmp_path, []) == expected_output_path
 
 
 def test_resolve_scene_source_stock_consumes_pool_in_order(tmp_path):
