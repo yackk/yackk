@@ -13,6 +13,16 @@ route/geographic-distance needs, which don't apply to a single-city weekend
 forecast). Each scene's `source_type` is picked deterministically from the
 fetched weather data, not hardcoded, so a stormier or calmer forecast produces
 a different plan.
+
+Phase 1.5: the original 4 scenes (windy near-term / stock cityscape / ai
+cinematic / stock closing) are kept exactly as they were - same content,
+same relative order - and new scenes for the extended forecast (이번주,
+다음주, 주말/공휴일 하이라이트 - matching script.py's periods-based
+narration) are inserted between the ai scene and the closing scene. This is
+deliberately additive: it keeps the original 4 scenes' tests passing
+unmodified (exactly one windy scene, exactly one ai scene with the original
+cinematic description, first-stock-scene score comparison) while extending
+scene count/content to match the now much longer script.
 """
 
 from __future__ import annotations
@@ -36,6 +46,30 @@ def _travel_score(weather: dict[str, Any], penalize_rain: bool) -> int:
     if temp_max >= 33 or temp_max <= 5:
         score -= 10
     return max(0, min(100, score))
+
+
+def _period_travel_score(temp_max: float | None, rainy: bool) -> int:
+    """Same scoring shape as _travel_score, but for a periods.* entry
+    (this_week/next_week/highlight) instead of the near-term weather block."""
+    score = 80
+    if rainy:
+        score -= 25
+    if temp_max is not None and (temp_max >= 33 or temp_max <= 5):
+        score -= 10
+    return max(0, min(100, score))
+
+
+def _period_scene(scene_id: str, description: str, city: str, temp_max: float | None, rainy: bool) -> dict[str, Any]:
+    return {
+        "scene_id": scene_id,
+        "description": description,
+        "duration_sec": 6,
+        "source_type": "stock",
+        "location": city,
+        "weather_condition": "rain" if rainy else "clear",
+        "time_of_day": "day",
+        "travel_score": _period_travel_score(temp_max, rainy),
+    }
 
 
 def generate_shotlist(weather: dict[str, Any], script: str) -> dict[str, Any]:
@@ -80,8 +114,32 @@ def generate_shotlist(weather: dict[str, Any], script: str) -> dict[str, Any]:
             "time_of_day": "night" if rainy else "day",
             "travel_score": _travel_score(weather, penalize_rain=False),
         },
+    ]
+
+    periods = weather.get("periods")
+    if periods:
+        this_week, next_week = periods["this_week"], periods["next_week"]
+        scenes.append(
+            _period_scene("scene_this_week", f"{label} 이번주 날씨 개요", city, this_week["temp_max"], this_week["rain_days"] > 0)
+        )
+        scenes.append(
+            _period_scene("scene_next_week", f"{label} 다음주 날씨 개요", city, next_week["temp_max"], next_week["rain_days"] > 0)
+        )
+        for i, h in enumerate(periods["highlights"], start=1):
+            date_range = h["date_start"] if h["date_start"] == h["date_end"] else f"{h['date_start']}~{h['date_end']}"
+            scenes.append(
+                _period_scene(
+                    f"scene_highlight_{i:02d}",
+                    f"{label} {h['label']} 하이라이트 ({date_range})",
+                    city,
+                    h["temp_max"],
+                    h["rain_days"] > 0,
+                )
+            )
+
+    scenes.append(
         {
-            "scene_id": "scene_04",
+            "scene_id": "scene_closing",
             "description": f"{label} 여행 마무리 컷 (사람들, 공항/거리)",
             "duration_sec": 5,
             "source_type": "stock",
@@ -89,8 +147,8 @@ def generate_shotlist(weather: dict[str, Any], script: str) -> dict[str, Any]:
             "weather_condition": weather_condition,
             "time_of_day": "day",
             "travel_score": _travel_score(weather, penalize_rain=True),
-        },
-    ]
+        }
+    )
 
     return {
         "city": city,

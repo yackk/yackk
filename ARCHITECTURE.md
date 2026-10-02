@@ -42,14 +42,19 @@ src/weather_studio/
   windy_capture.py     # Windy video capture: Playwright record + ffmpeg mux
   flow_veo.py           # Veo API attempt + manual-intervention fallback
   stock_tagger.py       # Envato stock asset registration + metadata DB skeleton
-  pipeline.py            # orchestrates the above into run_poc01()
+  narration.py           # TTS narration: Typecast API -> macOS `say` dev fallback -> manual manifest
+  subtitles.py            # captions.srt generation, timed proportionally to narration length
+  editor.py                # final auto-edit: rescale scene durations, placeholder cards, ffmpeg assembly
+  ffmpeg_util.py            # shared ffmpeg binary resolution (system PATH -> imageio-ffmpeg) + duration probing
+  _dotenv.py                # minimal .env loader (TYPECAST_API_KEY etc, never committed)
+  pipeline.py                 # orchestrates all of the above into run_poc01()
   data/offline_tokyo.json  # bundled offline weather sample (see CHANGELOG.md)
 scripts/run_poc01.py    # CLI entrypoint
 fixtures/windy_mock.html  # local stand-in for windy.com, used by tests (see CHANGELOG.md)
 tests/                  # pytest suite, one file per module + one pipeline integration test
 ```
 
-## 3. Data flow (POC 01 scope only)
+## 3. Data flow (POC 01 + phase 1: narration/editing)
 
 ```
 city="Tokyo"
@@ -59,11 +64,20 @@ city="Tokyo"
   -> windy_capture.py:capture_windy_video()  -> windy/shot01.mp4 (+ capture_status.json)
   -> stock_tagger.py:scan_stock_folder()     -> stock/ registered into SQLite (no download)
   -> flow_veo.py:generate_ai_shots()         -> ai/{scene_id}.mp4 or manual_intervention_manifest.json
+  -> narration.py:synthesize_narration()     -> narration.wav
+  -> subtitles.py:write_captions_srt()       -> captions.srt (timed to narration.wav's real duration)
+  -> editor.py:assemble_final_video()        -> final/output.mp4 (+ assembly_status.json)
 ```
 
-Stops here by design — no TTS, no subtitles, no ffmpeg edit, no `final/output.mp4`
-(spec section 12's later stages; explicitly out of scope per the POC 01 task
-brief).
+`editor.py` is where the pieces above actually get reconciled: shotlist.json's
+scene durations are proportionally rescaled to match narration.wav's real
+length (they don't track it natively — see CHANGELOG.md), and any scene whose
+planned source file isn't on disk yet (stock footage not supplied, an AI clip
+not generated) gets a "소스 준비 필요" placeholder card instead of being
+skipped, so the pipeline always produces one complete video.
+
+No YouTube upload, no multi-city batch, no news-driven topic selection, no
+publish scheduling yet — those remain future phases per PRODUCT_SPEC.md.
 
 ## 4. Known limitations / assumptions to verify before production use
 
@@ -91,6 +105,13 @@ verified live from here:
    substantially altered; whether *automated, repeated* capture specifically
    trips a separate anti-scraping clause was flagged as low-priority-recheck
    and has not been independently re-verified here.
+5. **`narration.py`'s macOS `say` fallback is dev/test-only.** It only
+   activates on Darwin with `say` on PATH, and is flagged
+   `generated_local_dev` in the status dict specifically so it's never
+   mistaken for real narration - it exists so the rest of the pipeline
+   (subtitles, editing) can be exercised without a Typecast key configured
+   yet, not as a production path. On Linux/CI with no `TYPECAST_API_KEY`,
+   narration falls through to the manual-intervention manifest instead.
 
 ## 5. Testing strategy
 
@@ -109,5 +130,15 @@ sandbox, so:
   no-credentials, client-failure, and successful-generation paths without
   ever calling a real Google endpoint.
 - `stock_tagger.py` needs no network at all and is tested directly.
+- `narration.py` accepts an injectable `http_post`; tests cover no-key,
+  API-failure, non-200-response, and successful-generation paths, plus a
+  Darwin-only test of the real `say` fallback - never calling the real
+  Typecast endpoint.
+- `subtitles.py` and `editor.py`'s duration/scaling logic need no network and
+  are tested directly; `editor.py`'s ffmpeg assembly tests run the real
+  ffmpeg filter graph (concat + placeholder cards + subtitle burn-in)
+  against small generated fixtures.
 - `pipeline.py` has one end-to-end test wiring all of the above together and
-  asserting the full spec-section-4 directory structure gets created.
+  asserting the full material + narration + final-video directory structure
+  gets created, with a fake `narration_http_post` so it never calls a real
+  paid API.

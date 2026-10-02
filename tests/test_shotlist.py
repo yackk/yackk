@@ -55,3 +55,45 @@ def test_ai_director_reflects_rainy_vs_clear_weather():
 def test_total_duration_is_sum_of_scenes():
     data = generate_shotlist(_CLEAR_WEATHER, "s")
     assert data["total_duration_sec"] == sum(s["duration_sec"] for s in data["scenes"])
+
+
+_WEATHER_WITH_PERIODS = {
+    **_RAINY_WEATHER,
+    "periods": {
+        "this_week": {"temp_max": 30.0, "rain_days": 3},
+        "next_week": {"temp_max": 28.0, "rain_days": 0},
+        "highlights": [
+            {"label": "이번 주말", "date_start": "2026-09-05", "date_end": "2026-09-06", "temp_max": 27.0, "rain_days": 2},
+            {"label": "추석 연휴", "date_start": "2026-09-24", "date_end": "2026-09-26", "temp_max": 24.0, "rain_days": 0},
+        ],
+    },
+}
+
+
+def test_shotlist_adds_period_scenes_when_periods_present():
+    data = generate_shotlist(_WEATHER_WITH_PERIODS, "some script")
+    scene_ids = [s["scene_id"] for s in data["scenes"]]
+
+    # original 4 scenes still present, in their original relative order,
+    # with the closing scene now last (after the new period scenes)
+    assert scene_ids[0] == "scene_01"
+    assert scene_ids[1] == "scene_02"
+    assert scene_ids[2] == "scene_03"
+    assert scene_ids[-1] == "scene_closing"
+
+    assert "scene_this_week" in scene_ids
+    assert "scene_next_week" in scene_ids
+    highlight_scenes = [s for s in data["scenes"] if s["scene_id"].startswith("scene_highlight_")]
+    assert len(highlight_scenes) == 2
+    assert any("추석 연휴" in s["description"] for s in highlight_scenes)
+
+    # still exactly one windy scene and one ai scene, per AI_DIRECTOR rules
+    assert len([s for s in data["scenes"] if s["source_type"] == "windy"]) == 1
+    assert len([s for s in data["scenes"] if s["source_type"] == "ai"]) == 1
+
+
+def test_shotlist_without_periods_key_still_produces_original_4_scenes():
+    # backward-compat: a weather dict without "periods" (e.g. a minimal test
+    # fixture) shouldn't crash - it should just skip the new scenes.
+    data = generate_shotlist(_RAINY_WEATHER, "some script")
+    assert len(data["scenes"]) == 4

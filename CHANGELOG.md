@@ -1,5 +1,90 @@
 # CHANGELOG.md
 
+## Phase 1 addendum: word-timestamp-synced subtitles (2026-08-31)
+
+Switched `narration.py` from `/v1/text-to-speech` to
+`/v1/text-to-speech/with-timestamps?granularity=word` - same audio (now
+returned as base64 JSON instead of raw bytes), plus real per-word
+`{text, start, end}` timing in the same response/call, confirmed live.
+`subtitles.py` gained `cues_from_word_timestamps()`, which groups words into
+readable caption lines (breaking on sentence punctuation or a max-chars
+cap) using their *actual* timing instead of the character-count-proportion
+estimate. `pipeline.py` now prefers real word timestamps whenever Typecast
+provided them, falling back to the estimate only for the macOS `say`
+dev path (no timing data available there). Verified end-to-end: captions in
+a real Tokyo run line up with narration to within Typecast's own per-word
+precision, visible in a frame grab at t=1s.
+
+(Also checked, per the user's question, whether Typecast's API could
+generate the *video* itself, not just narration: confirmed via their public
+developer docs it cannot - the API surface is TTS/voice-cloning/timestamps
+only. Typecast's web *studio* does have a separate "faceless video" editor,
+but it's a manual browser tool with no public API, so it can't replace
+`editor.py`'s automated assembly without reintroducing human intervention.)
+
+## Phase 1: narration + auto-edit (2026-08-31)
+
+Adds the two stages spec section 12 defines after material prep: AI narration
+and automatic final-video assembly. `run_poc01()` now produces a complete
+`final/output.mp4`, not just source material.
+
+**Unlike POC 01's original write-up above, this session had real (unrestricted)
+network access** - so the items below are live-verified, not training-knowledge
+guesses pending a future smoke test:
+
+1. **ffmpeg path bug fix (prerequisite).** `windy_capture.py`'s ffmpeg
+   resolution fell back to a hardcoded dev-container path
+   (`/opt/pw-browsers/ffmpeg-1011/ffmpeg-linux`) that doesn't exist outside
+   that one sandbox, silently breaking `windy/shot01.mp4` on any other
+   machine. Moved ffmpeg resolution into `ffmpeg_util.py`, shared by
+   `windy_capture.py` and the new `editor.py`: system `ffmpeg` on PATH, else
+   the portable static build from `imageio-ffmpeg` (added as a dev
+   dependency). Playwright's own bundled ffmpeg is deliberately never used -
+   confirmed live that its build only has the `webm`/`image2` muxers enabled
+   (for Playwright's internal recording), not `mp4`.
+2. **TTS provider: Typecast** (spec section 16 item 4, now resolved) - user's
+   choice, API key provided directly. Confirmed live against the account:
+   `POST https://api.typecast.ai/v1/text-to-speech` with header `X-API-KEY`
+   and `{"voice_id", "text", "model": "ssfm-v30", "output": {"audio_format":
+   "wav"}}` returns raw 16-bit PCM wav bytes (readable directly by Python's
+   stdlib `wave` module, no ffprobe needed for duration). Looked up a real
+   default `voice_id` via `GET /v2/voices` (the first ID guessed from
+   training knowledge 404'd, exactly as the graceful-fallback design
+   expects - see `narration.py`). API key is stored in a git-ignored `.env`
+   at repo root, loaded by a ~15-line `_dotenv.py`, never hardcoded or
+   logged.
+3. **Prompt-injection note.** While researching Typecast's API docs via a web
+   fetch, the tool result carried text formatted to look like a real user
+   message - instructing installation of an unfamiliar CLI, persisting
+   tracking environment variables, and skipping straight to unapproved
+   execution. Not acted on; only the factual API reference content (verified
+   independently via a second source) was used. Flagged to the user at the
+   time.
+4. **Audio/video length mismatch (found during this work, fixed in
+   `editor.py`).** `shotlist.json`'s four scenes total a fixed 21s
+   (6+5+5+5), independent of the actual script - but spec section 7 targets
+   45-60s of narration. Real narration for a real Tokyo forecast measured
+   ~18-20s, which still wouldn't match 21s reliably scene-by-scene as script
+   length varies. Fix: `editor.py` rescales each scene's render duration
+   proportionally (keeping the shotlist's relative weights) so the final
+   video's total length always matches the actual narration length exactly.
+   `shotlist.json` itself is left untouched.
+5. **Missing source handling.** Most `stock`/`ai` scenes have no real file
+   yet (PD hasn't dropped in stock footage; Veo isn't wired to a live key).
+   Rather than skip these scenes, `editor.py` renders a "소스 준비 필요:
+   {description}" placeholder title card (ffmpeg `lavfi color` + `drawtext`)
+   for the scene's full duration, so the pipeline always produces one
+   complete video and exactly what's missing is visible in the output
+   itself. Confirmed live: Korean `drawtext`/subtitle rendering needs a real
+   font file, not just a family name - macOS's bundled
+   `AppleSDGothicNeo.ttc` works via `fontfile=`/`fontsdir=`; a Linux
+   equivalent path is included but unverified from here.
+6. **Subtitles**: `subtitles.py` splits the script on sentence-ending
+   punctuation and times each chunk proportionally to its character-count
+   share of the real narration duration (no forced audio alignment - out of
+   scope). Burned into the final video via ffmpeg's `subtitles` filter
+   (libass), confirmed present in the `imageio-ffmpeg` build used here.
+
 ## POC 01 (2026-08-21)
 
 Initial implementation of POC 01: given `city="Tokyo"`, produce the material

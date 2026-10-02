@@ -36,6 +36,11 @@ def main() -> int:
     print(f"  AI (Veo)   : {len(result.ai_results)} scene(s) attempted -> "
           f"{sum(1 for r in result.ai_results if r['status'] == 'generated')} generated, "
           f"{sum(1 for r in result.ai_results if r['status'] == 'manual_required')} need manual generation")
+    print(f"  Narration  : {result.narration_status['status']}"
+          + (f" ({result.narration_status['method']}, {result.narration_status['duration_sec']:.1f}s)"
+             if result.narration_status.get("method") else ""))
+    print(f"  Final video: {result.final_status['status']}"
+          + (f" -> {result.final_status['output_path']}" if result.final_status.get("output_path") else ""))
     return 0
 
 

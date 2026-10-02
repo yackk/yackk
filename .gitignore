@@ -6,3 +6,5 @@ output/
 demo_output/
 .venv/
 *.db
+.env
+.DS_Store
