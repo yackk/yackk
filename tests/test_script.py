@@ -1,4 +1,12 @@
-from weather_studio.script import _eul_reul, _eun_neun, _has_batchim, _ro_euro, generate_script
+from weather_studio.script import (
+    _RAIN_ADVISORY_POOLS,
+    _eul_reul,
+    _eun_neun,
+    _has_batchim,
+    _rain_advisory_tier,
+    _ro_euro,
+    generate_script,
+)
 
 _RAINY_PERIODS = {
     "this_week": {
@@ -143,3 +151,18 @@ def test_recommendation_sentence_uses_correct_particles():
     assert '"스시 다이"를 추천해요' in text
     assert "관광지로는" in text
     assert '"센소지"를 추천해요' in text
+
+
+def test_rain_advisory_pools_have_ten_unique_phrases_each():
+    for tier, pool in _RAIN_ADVISORY_POOLS.items():
+        assert len(pool) == 10, f"{tier} has {len(pool)} phrases, expected 10"
+        assert len(set(pool)) == 10, f"{tier} has duplicate phrases"
+
+
+def test_rain_advisory_tier_boundaries():
+    assert _rain_advisory_tier(0.0) == "light"
+    assert _rain_advisory_tier(1.9) == "light"
+    assert _rain_advisory_tier(2.0) == "moderate"
+    assert _rain_advisory_tier(3.9) == "moderate"
+    assert _rain_advisory_tier(4.0) == "heavy"
+    assert _rain_advisory_tier(50.0) == "heavy"

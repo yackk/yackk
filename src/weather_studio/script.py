@@ -22,13 +22,17 @@ TTS-reading fixes (from listening to real output, 2026-09-01):
     a bare tilde between weekday names doesn't read naturally either.
   - The rain-advisory line must not repeat verbatim within one script (a
     single script mentions rain 2-4 times: this_week/next_week/each
-    highlight) - `_rain_advisory()` now rotates through a small pool per
-    intensity tier, tracking what's already been used via the `used`
-    parameter threaded through one generate_script() call. This is a
-    starter version of the full phrase bank the user asked to build later
-    (~10 variants per tier, plus temperature-band and 태풍 pools) - same
-    tier boundaries, so swapping in the bigger pools later is a drop-in
-    change to _RAIN_ADVISORY_POOLS.
+    highlight) - `_rain_advisory()` rotates through a pool per intensity
+    tier, tracking what's already been used via the `used` parameter
+    threaded through one generate_script() call.
+
+Phrase bank (user request, 2026-09-01; rain tiers filled 2026-10-02, 10
+variants each - temperature bands/태풍/한파 pools still pending, same
+drop-in-replacement shape once written):
+  - _RAIN_ADVISORY_POOLS: 0-2mm / 2-4mm / 4mm+ tiers, picked by
+    _rain_advisory_tier(). Each pool stays independently rotated per script
+    via the `used` set, so a single narration never repeats a line even
+    when it mentions the same tier more than once.
 """
 
 from __future__ import annotations
@@ -47,16 +51,37 @@ _RAIN_ADVISORY_POOLS: dict[str, list[str]] = {
         "우산 없이도 크게 무리는 없는 정도예요.",
         "가볍게 스치는 비라 일정에 큰 영향은 없을 것 같아요.",
         "우산은 챙기시되 편하게 다니셔도 괜찮은 수준이에요.",
+        "강수량은 1mm 안팎으로 예보돼 있어서 우산 없이도 크게 무리는 없을 정도예요.",
+        "비가 살짝 스칠 정도라 야외 일정 그대로 진행하셔도 괜찮아요.",
+        "강수량 2mm 미만으로, 지나가는 비 정도로 보시면 돼요.",
+        "흐리다가 잠깐 빗방울이 떨어지는 수준이라 큰 영향은 없을 것 같아요.",
+        "우산보다는 가벼운 겉옷 하나면 충분한 정도예요.",
+        "살짝 흐려지는 정도라 여행 일정은 그대로 가셔도 좋아요.",
+        "이 정도 비라면 우산을 안 챙기셔도 크게 아쉽지 않을 거예요.",
     ],
     "moderate": [
         "우산은 꼭 챙기시는 게 좋겠어요.",
         "우비나 튼튼한 우산을 준비하시는 걸 추천해요.",
         "비 소식이 있는 만큼 이동 시간을 여유 있게 잡아두세요.",
+        "어느 정도 비가 올 수 있어서 우산은 필수로 챙기시는 게 좋아요.",
+        "신발이 젖을 수 있으니 방수 되는 신발이면 더 편하실 거예요.",
+        "야외 일정과 실내 일정을 적절히 섞어서 계획하시면 좋겠어요.",
+        "우산 하나로는 아쉬울 수 있어 우비도 함께 챙기시면 든든해요.",
+        "비가 오락가락할 수 있으니 접이식 우산을 가방에 넣어두세요.",
+        "걷는 일정이 많다면 우산보다 우비가 더 편하실 수 있어요.",
+        "적당히 비가 오는 날씨라 사진 찍기에도 운치 있는 분위기가 될 것 같아요.",
     ],
     "heavy": [
         "야외 일정보다는 실내 위주로 계획해보시는 게 좋을 거예요.",
         "많은 비가 예상되니 실내 관광지 위주로 동선을 짜보세요.",
         "궂은 날씨가 예상되는 만큼 야외 활동은 최소화하시는 게 안전해요.",
+        "강수량이 많은 편이라 야외 사진 스팟은 다른 날로 미루시는 게 나을 수도 있어요.",
+        "비가 꽤 세게 내릴 전망이라 신발이 젖을 걸 대비해서 여벌 양말도 챙기시면 좋아요.",
+        "시간당 강수량이 제법 되는 만큼, 이 시간대엔 실내 관광지를 미리 알아두시면 좋을 것 같아요.",
+        "꽤 굵은 비가 예보돼 있어서 이동할 땐 튼튼한 우산이나 우비를 챙기시는 걸 추천해요.",
+        "거센 빗줄기가 예상되니 야외 일정은 짧게, 실내 휴식 시간을 넉넉히 두세요.",
+        "도로가 미끄러울 수 있으니 이동하실 땐 평소보다 여유 있게 움직이세요.",
+        "많은 비로 시야 확보가 어려울 수 있어 장거리 이동은 자제하시는 게 좋아요.",
     ],
 }
 
