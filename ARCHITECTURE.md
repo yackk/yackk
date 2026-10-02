@@ -42,10 +42,12 @@ src/weather_studio/
   windy_capture.py     # Windy video capture: Playwright record + ffmpeg mux
   flow_veo.py           # Veo API attempt + manual-intervention fallback
   stock_tagger.py       # Envato stock asset registration + metadata DB skeleton
-  narration.py           # TTS narration: Typecast API -> macOS `say` dev fallback -> manual manifest
-  subtitles.py            # captions.srt generation, timed proportionally to narration length
+  narration.py           # TTS narration: Typecast API (with word timestamps) -> macOS `say` dev fallback -> manual manifest
+  subtitles.py            # captions.srt: real word timestamps when available, else proportional estimate
   editor.py                # final auto-edit: rescale scene durations, placeholder cards, ffmpeg assembly
-  ffmpeg_util.py            # shared ffmpeg binary resolution (system PATH -> imageio-ffmpeg) + duration probing
+  higgsfield_shots.py       # Higgsfield manifest for "ai" scenes - PRIMARY AI b-roll source (see §3)
+  attractions.py             # Google Places API restaurant/attraction picks (rating/review count only) - built, not yet wired into pipeline.py (no API key configured)
+  ffmpeg_util.py            # shared ffmpeg binary resolution (imageio-ffmpeg -> system PATH) + duration probing
   _dotenv.py                # minimal .env loader (TYPECAST_API_KEY etc, never committed)
   pipeline.py                 # orchestrates all of the above into run_poc01()
   data/offline_tokyo.json  # bundled offline weather sample (see CHANGELOG.md)
@@ -54,18 +56,19 @@ fixtures/windy_mock.html  # local stand-in for windy.com, used by tests (see CHA
 tests/                  # pytest suite, one file per module + one pipeline integration test
 ```
 
-## 3. Data flow (POC 01 + phase 1: narration/editing)
+## 3. Data flow (POC 01 + phase 1/1.5: narration/editing, extended forecast)
 
 ```
 city="Tokyo"
-  -> weather.py:fetch_weather()        -> weather.json
-  -> script.py:generate_script()       -> script.txt
-  -> shotlist.py:generate_shotlist()   -> shotlist.json  (assigns source_type per AI_DIRECTOR rules)
+  -> weather.py:fetch_weather()        -> weather.json  (near-term block + daily[15] + periods: this_week/next_week/highlights)
+  -> script.py:generate_script()       -> script.txt  (이번주/다음주/하이라이트, phrase-bank advisories - see §3a)
+  -> shotlist.py:generate_shotlist()   -> shotlist.json  (original 4 scenes + period scenes, assigns source_type per AI_DIRECTOR rules)
   -> windy_capture.py:capture_windy_video()  -> windy/shot01.mp4 (+ capture_status.json)
   -> stock_tagger.py:scan_stock_folder()     -> stock/ registered into SQLite (no download)
-  -> flow_veo.py:generate_ai_shots()         -> ai/{scene_id}.mp4 or manual_intervention_manifest.json
-  -> narration.py:synthesize_narration()     -> narration.wav
-  -> subtitles.py:write_captions_srt()       -> captions.srt (timed to narration.wav's real duration)
+  -> flow_veo.py:generate_ai_shots()         -> ai/{scene_id}.mp4 or manual_intervention_manifest.json (fallback)
+  -> higgsfield_shots.py:write_higgsfield_manifest() -> ai/higgsfield_manifest.json (PRIMARY, for scenes flow_veo didn't fill)
+  -> narration.py:synthesize_narration()     -> narration.wav (+ word-level timestamps when Typecast provides them)
+  -> subtitles.py:write_captions_srt()       -> captions.srt (from word timestamps, else proportional estimate)
   -> editor.py:assemble_final_video()        -> final/output.mp4 (+ assembly_status.json)
 ```
 
@@ -74,7 +77,29 @@ scene durations are proportionally rescaled to match narration.wav's real
 length (they don't track it natively — see CHANGELOG.md), and any scene whose
 planned source file isn't on disk yet (stock footage not supplied, an AI clip
 not generated) gets a "소스 준비 필요" placeholder card instead of being
-skipped, so the pipeline always produces one complete video.
+skipped, so the pipeline always produces one complete video. `ai/{scene_id}.mp4`
+works the same regardless of which fulfillment path produced it (Veo, a
+human following a manifest, or Higgsfield) — same filename convention either
+way, so `editor.py` needs no source-specific branching.
+
+**Higgsfield priority decision (GPT/PD review, 2026-10-02):** Higgsfield is
+the primary "ai"-scene source - live-verified (real generation, output
+directly usable by `editor.py`), unlike `flow_veo.py`'s Veo path, which has
+never been live-tested. Veo stays wired up as a fallback rather than being
+removed. Neither module can call its respective service from this standalone
+pipeline directly: Veo needs a `GEMINI_API_KEY` that isn't configured,
+Higgsfield has no public REST API (only reachable via an MCP-connected
+Claude Code session) - both just write a manifest for later/manual
+fulfillment.
+
+**script.py's phrase bank** (user request 2026-09-01, filled across several
+installments 2026-10-02): `_RAIN_ADVISORY_POOLS` (3 rain-intensity tiers),
+`_TEMP_ADVISORY_POOLS` (6 temperature bands, 25-35도), `_COLD_ADVISORY_POOL`
+(한파, <5도 near-term minimum) - 10 phrases each, rotated per-script via a
+shared `used` set so one narration never repeats a line. 태풍 is
+intentionally unimplemented: no typhoon-specific signal exists in the
+near-term weather data (GPT/PD review flagged the risk of mislabeling an
+ordinary storm as a typhoon from wind+weather_code alone).
 
 No YouTube upload, no multi-city batch, no news-driven topic selection, no
 publish scheduling yet — those remain future phases per PRODUCT_SPEC.md.
@@ -99,7 +124,9 @@ verified live from here:
    `google-genai` SDK, not a live-tested call. Confirm current method names
    against Google's docs, and confirm the account actually has Veo
    API/quota access (it's gated), before depending on the "generated" path
-   working automatically end to end.
+   working automatically end to end. (Superseded in priority by Higgsfield
+   as of 2026-10-02 - see §3 - but the Veo path itself is unchanged/still
+   unverified.)
 4. **Automated large-scale Windy capture and Terms of Use**: the task brief
    already notes commercial video capture is permitted if the material isn't
    substantially altered; whether *automated, repeated* capture specifically
@@ -112,6 +139,22 @@ verified live from here:
    (subtitles, editing) can be exercised without a Typecast key configured
    yet, not as a production path. On Linux/CI with no `TYPECAST_API_KEY`,
    narration falls through to the manual-intervention manifest instead.
+6. **`ffmpeg_util.resolve_ffmpeg()` prefers `imageio-ffmpeg` over system
+   PATH ffmpeg, not the other way around** (inverted 2026-10-02 from the
+   original version of this module). Found via a real regression: installing
+   Homebrew's `ffmpeg` (9.0.1, built without `--enable-libass`) between
+   sessions caused it to be picked over the known-good pinned build,
+   silently breaking `editor.py`'s subtitle burn-in ("No such filter:
+   'subtitles'") with all tests still green beforehand. If this trips again
+   on a different machine, check `ffmpeg -version`'s configure line for
+   `--enable-libass`/`--enable-libx264` before assuming the code is at fault.
+7. **`attractions.py` (Google Places API) is unverified against a real
+   key.** The request/response shape (`POST
+   https://places.googleapis.com/v1/places:searchText`, `X-Goog-Api-Key` /
+   `X-Goog-FieldMask` headers) is from Google's public API reference docs,
+   not a live-tested call - same "verify on first real run" posture as
+   `flow_veo.py`'s Veo integration. Not wired into `pipeline.py` yet; no
+   `GOOGLE_PLACES_API_KEY` has been configured.
 
 ## 5. Testing strategy
 
@@ -142,3 +185,11 @@ sandbox, so:
   asserting the full material + narration + final-video directory structure
   gets created, with a fake `narration_http_post` so it never calls a real
   paid API.
+- `higgsfield_shots.py` needs no network (it only ever writes a manifest,
+  never calls Higgsfield) and is tested directly; a test also confirms
+  `editor.py` picks up a file at the exact path the manifest names.
+- `attractions.py` accepts an injectable `http_post`; tests cover no-key,
+  API-failure, and successful-pick paths without calling a real Google
+  endpoint. The one real Higgsfield generation call made so far (2026-10-02,
+  confirming the pipeline is viable at all) was done manually from an
+  MCP-connected session, not from these tests.

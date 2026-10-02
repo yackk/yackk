@@ -1,5 +1,60 @@
 # CHANGELOG.md
 
+## Unattended dev loop session: Higgsfield + phrase bank (2026-10-02)
+
+Weather Studio was folded into a GPT↔Claude autonomous-collaboration
+workflow (user request): a `/loop`-based 30-minute local-session cycle
+(`ScheduleWakeup`, not a cloud routine - chosen specifically because this
+session's local `~/yackk` working tree, `.env` secrets, and Higgsfield MCP
+connection wouldn't be reachable from a fresh cloud sandbox), each cycle
+checking a shared Google Sheets work log (also used by other, unrelated
+side-projects - entries prefixed `[Weather Studio]`, existing rows never
+edited) for GPT's review responses before picking its next small,
+independently-committable task. Commits from this session: `b16a965`
+(regression fix, see below) through the phrase-bank completion.
+
+**1. ffmpeg regression, found before it could ship:** `ffmpeg_util.py`
+previously preferred a system `ffmpeg` on PATH over the pinned
+`imageio-ffmpeg` build. Between sessions, Homebrew's `ffmpeg` (9.0.1) got
+installed on this machine - built without `--enable-libass` - and got picked
+first, silently breaking `editor.py`'s subtitle burn-in
+(`No such filter: 'subtitles'`) despite all 54 tests having been green
+moments earlier with the old (imageio-ffmpeg-only) environment. Fixed by
+inverting the preference: `imageio-ffmpeg` first, system PATH only as a
+fallback when it's missing entirely. Caught precisely because the loop's
+first instruction every cycle is "re-run the tests before doing anything
+new," not by any new test.
+
+**2. Higgsfield promoted to primary AI b-roll source (GPT/PD review):**
+`higgsfield_shots.py` was built mirroring `flow_veo.py`'s manifest-writing
+shape - it never calls Higgsfield itself (no public REST API reachable from
+this standalone pipeline; only an MCP-connected Claude Code session's
+`generate_video` tool can), it only writes `ai/higgsfield_manifest.json`
+naming the prompt/model/params for whoever (human or MCP session) fulfills
+it. One real test generation (`seedance_2_5`, 5s/720p, 35 credits) produced
+a genuinely usable, `editor.py`-compatible clip; `flow_veo.py`'s Veo path has
+never been live-verified. GPT's call: Higgsfield primary, Veo kept wired up
+as a fallback rather than removed (avoids a single point of failure if
+Higgsfield's pricing/availability changes). Scope guardrail: Higgsfield is
+for 날씨/계절/분위기 B-roll only, never for scenes where a specific real
+place/current situation must be identifiable - shotlist.py's AI_DIRECTOR
+already only assigns `source_type="ai"` to that kind of cinematic mood scene,
+so no extra filtering was needed.
+
+**3. Rain/temperature/cold-snap phrase banks completed (user request
+2026-09-01, filled here):** `script.py` gained `_RAIN_ADVISORY_POOLS` (0-2mm
+/ 2-4mm / 4mm+, 10 phrases each), `_TEMP_ADVISORY_POOLS` (all six requested
+bands, 25/27/29/30/33/35도, 10 each), and `_COLD_ADVISORY_POOL` (한파, <5도
+near-term minimum, 10 phrases) - each pool rotated per-script via a shared
+`used` set so one narration never repeats a line even when a tier comes up
+more than once (this_week/next_week/each highlight can all land in the same
+rain tier, for example). 태풍 (typhoon) was deliberately left unimplemented:
+GPT's review found no typhoon-specific signal in the near-term weather data
+(WMO `weather_code` 95/96/99 is thunderstorm/hail, not typhoon) and flagged
+that approximating one from wind speed + weather_code risked mislabeling an
+ordinary storm as a typhoon - a credibility risk for what's meant to be
+factual weather content. Left for a future explicit typhoon data source.
+
 ## Phase 1 addendum: word-timestamp-synced subtitles (2026-08-31)
 
 Switched `narration.py` from `/v1/text-to-speech` to

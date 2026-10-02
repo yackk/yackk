@@ -37,23 +37,31 @@
 
 입력: `city = "Tokyo"`
 
-출력 디렉토리 구조:
+출력 디렉토리 구조 (2026-10-02 기준 실제 구현):
 ```
 /output/{city}/{date}/
-  weather.json      # 날씨 원본 데이터
-  script.txt        # 생성된 원고
-  shotlist.json     # 장면별 소스 계획
+  weather.json      # 날씨 원본 데이터 (근시일 48h + daily[15일] + periods)
+  script.txt        # 생성된 원고 (이번주/다음주/하이라이트 + 문장뱅크 기반 팁)
+  shotlist.json     # 장면별 소스 계획 (원본 4씬 + 이번주/다음주/하이라이트 씬)
+  narration.wav     # TTS 나레이션 (+ 단어별 타임스탬프, Typecast 제공 시)
+  captions.srt       # 자막 (단어 타임스탬프 있으면 그걸로, 없으면 비례 추정)
   windy/
     shot01.mp4
-  stock/            # Envato 등 스톡 소스
-    shot02.mp4
-  ai/               # Flow/Veo 생성 소스
-    shot03.mp4
+    capture_status.json
+  stock/            # Envato 등 스톡 소스 (PD가 직접 추가)
+    stock_assets.db
+  ai/               # AI 생성 소스 - Higgsfield 1순위, Veo 보조
+    {scene_id}.mp4
+    higgsfield_manifest.json          # 미충족 씬용 1순위 매니페스트
+    manual_intervention_manifest.json # Veo 미충족 씬용 보조 매니페스트
   final/
-    output.mp4       # 자동 편집 완료본
+    output.mp4          # 자동 편집 완료본
+    assembly_status.json
 ```
 
-`weather.json` 예시 필드: `city, forecast_range, temperature, precipitation, wind, condition_summary`
+`weather.json` 근시일 필드: `city, forecast_range, temperature, precipitation, wind,
+condition_summary` (기존 유지) + 확장 필드 `daily`(15일 일별 배열), `periods`
+(`this_week`/`next_week`/`highlights` - 이번주·다음주·주말/공휴일 하이라이트 요약).
 
 `shotlist.json` 예시 필드(장면 1개당): `scene_id, description, location, weather_condition, time_of_day, source_type(windy|stock|ai|map), travel_score`
 
@@ -177,7 +185,13 @@ TRAVEL_SCORE: 92
    대체(옵션 ③에 가까움, 다만 유사 장면 대체가 아니라 명시적 placeholder). 상세는
    `CHANGELOG.md` "Phase 1" 항목 참고.
 2. Windy 자동 캡처의 이용약관 허용 여부 (섹션 9)
-3. Flow/Veo 자동 호출 가능 여부(API/배치) (섹션 10)
+3. ~~Flow/Veo 자동 호출 가능 여부(API/배치) (섹션 10)~~ → **부분 확정 (2026-10-02, GPT/PD
+   검토)**: Veo API는 여전히 라이브 미검증 상태라 보류하고, 대신 **Higgsfield**
+   (`seedance_2_5` 모델)를 실제 생성+`editor.py` 호환까지 라이브 검증한 뒤 AI 씬(시네마틱
+   분위기 B-roll 한정)의 **1순위 공급원**으로 채택. Veo는 폐기하지 않고 보조/폴백 경로로
+   유지. 둘 다 이 파이프라인에서 직접 호출은 불가(Veo는 키 미설정, Higgsfield는 공개 REST
+   API가 없어 MCP 연결 세션에서만 호출 가능) — 둘 다 매니페스트만 작성하고 실제 생성은
+   사람 또는 MCP 세션이 수행. 상세는 `higgsfield_shots.py`/`CHANGELOG.md` 참고.
 4. ~~TTS 서비스 최종 선택~~ → **확정 (2026-08-31)**: **Typecast**(`typecast.ai`, 한국어
    특화). 로컬 개발/테스트용 폴백으로 macOS `say` 사용(프로덕션 경로 아님, 자세한 근거는
    `narration.py`/`CHANGELOG.md` 참고).
