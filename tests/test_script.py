@@ -1,10 +1,13 @@
 from weather_studio.script import (
     _RAIN_ADVISORY_POOLS,
+    _TEMP_ADVISORY_POOLS,
     _eul_reul,
     _eun_neun,
     _has_batchim,
     _rain_advisory_tier,
     _ro_euro,
+    _temp_advisory_tier,
+    _travel_tip,
     generate_script,
 )
 
@@ -166,3 +169,38 @@ def test_rain_advisory_tier_boundaries():
     assert _rain_advisory_tier(3.9) == "moderate"
     assert _rain_advisory_tier(4.0) == "heavy"
     assert _rain_advisory_tier(50.0) == "heavy"
+
+
+def test_temp_advisory_pools_have_ten_unique_phrases_each():
+    for tier, pool in _TEMP_ADVISORY_POOLS.items():
+        assert len(pool) == 10, f"{tier} has {len(pool)} phrases, expected 10"
+        assert len(set(pool)) == 10, f"{tier} has duplicate phrases"
+
+
+def test_temp_advisory_tier_boundaries():
+    assert _temp_advisory_tier(24.9) == "mild"
+    assert _temp_advisory_tier(25.0) == "t25"
+    assert _temp_advisory_tier(28.9) == "t27"
+    assert _temp_advisory_tier(29.9) == "t29"
+    assert _temp_advisory_tier(30.0) == "t30"
+    assert _temp_advisory_tier(32.9) == "t30"
+    assert _temp_advisory_tier(33.0) == "t33"
+    assert _temp_advisory_tier(35.0) == "t35"
+
+
+def test_travel_tip_uses_temp_pool_when_filled_and_not_rainy():
+    hot_clear_weather = {
+        "temperature": {"max": 31.0},
+        "precipitation": {"hours_with_rain": 0, "max_probability_pct": 10},
+    }
+    tip = _travel_tip(hot_clear_weather)
+    assert tip in _TEMP_ADVISORY_POOLS["t30"]
+
+
+def test_travel_tip_falls_back_to_generic_when_band_unfilled():
+    # 26도 -> tier "t25", pool not filled yet -> old generic fallback
+    mild_weather = {
+        "temperature": {"max": 26.0},
+        "precipitation": {"hours_with_rain": 0, "max_probability_pct": 5},
+    }
+    assert _travel_tip(mild_weather) == "가벼운 겉옷 하나면 충분해요."

@@ -104,6 +104,66 @@ def _rain_advisory(avg_mm: float, used: set[str]) -> str:
     return choice
 
 
+# Temperature-band phrase bank, phrase bank installment 2 (2026-10-02).
+# Bands ordered highest-first; _temp_advisory_tier() returns the highest
+# threshold `temp_c` clears. Only "t30"/"t33" are filled so far - 25/27/29/35
+# are still pending (same pattern: 10 phrases, drop-in to _TEMP_ADVISORY_POOLS).
+_TEMP_BAND_THRESHOLDS: list[tuple[float, str]] = [
+    (35, "t35"),
+    (33, "t33"),
+    (30, "t30"),
+    (29, "t29"),
+    (27, "t27"),
+    (25, "t25"),
+]
+
+_TEMP_ADVISORY_POOLS: dict[str, list[str]] = {
+    "t30": [
+        "낮 기온이 30도를 넘어서는 만큼, 생수와 함께 다니시고 그늘 위주로 동선을 짜시면 좋아요.",
+        "한낮엔 꽤 더울 전망이라 야외 일정은 오전이나 늦은 오후로 옮기시는 걸 추천해요.",
+        "30도를 웃도는 더위라 통풍 잘 되는 옷차림이 여행을 훨씬 편하게 해줄 거예요.",
+        "더위가 만만치 않은 날이라 실내 쇼핑몰이나 미술관 같은 코스도 함께 준비해두시면 좋아요.",
+        "기온이 꽤 오르는 날이니 자외선 차단제는 필수로 챙기세요.",
+        "낮에는 땀이 많이 날 수 있으니 여벌 옷을 챙기시면 편해요.",
+        "더운 날씨가 예상되니 물을 충분히 드시면서 다니세요.",
+        "그늘막이나 양산을 챙기시면 한낮 더위를 피하는 데 도움이 될 거예요.",
+        "30도 안팎의 더위라 아이스크림이나 시원한 음료를 즐기기 좋은 날씨예요.",
+        "열대야가 이어질 수 있으니 숙소는 냉방이 잘 되는 곳으로 고르시면 좋아요.",
+    ],
+    "t33": [
+        "기온이 33도를 넘는 폭염 수준이라 한낮 야외 활동은 최대한 피하시는 게 좋아요.",
+        "무더위가 심한 날이라 오전 일찍이나 해 진 뒤로 일정을 옮기시는 걸 추천해요.",
+        "체감온도가 더 높게 느껴질 수 있어서 틈틈이 그늘에서 쉬어가세요.",
+        "폭염 수준의 더위라 어린이나 어르신과 함께라면 특히 더 주의하셔야 해요.",
+        "땀을 많이 흘리는 날씨이니 수분과 염분을 함께 챙기시는 게 좋아요.",
+        "뜨거운 햇볕이 이어질 전망이라 모자와 선글라스는 꼭 챙기세요.",
+        "실외보다는 에어컨이 나오는 실내 위주로 일정을 짜시는 걸 권해드려요.",
+        "한낮 기온이 매우 높으니 장시간 야외 이동은 피하시는 게 안전해요.",
+        "더위가 심한 만큼 시원한 실내 명소를 미리 알아두시면 유용할 거예요.",
+        "이 정도 더위에서는 무리한 일정보다 여유 있는 동선이 훨씬 안전해요.",
+    ],
+}
+
+
+def _temp_advisory_tier(temp_c: float) -> str:
+    for threshold, tier in _TEMP_BAND_THRESHOLDS:
+        if temp_c >= threshold:
+            return tier
+    return "mild"
+
+
+def _temp_advisory(temp_c: float, used: set[str]) -> Optional[str]:
+    """Pick a not-yet-used line for temp_c's band, or None if that band's
+    pool isn't filled yet (caller falls back to the older generic tip)."""
+    pool = _TEMP_ADVISORY_POOLS.get(_temp_advisory_tier(temp_c))
+    if not pool:
+        return None
+    candidates = [p for p in pool if p not in used] or pool
+    choice = random.choice(candidates)
+    used.add(choice)
+    return choice
+
+
 def _has_batchim(word: str) -> bool:
     """True if `word`'s last syllable has a 받침 (batchim), for 을/를, 은/는,
     로/으로 particle selection - needed because place names come from live
@@ -168,13 +228,19 @@ def _kr_weekday_range(weekday_start: str, weekday_end: str, day_count: int) -> s
     return f"{weekday_start}요일부터 {weekday_end}요일까지"
 
 
-def _travel_tip(weather: dict[str, Any]) -> str:
+def _travel_tip(weather: dict[str, Any], used: Optional[set[str]] = None) -> str:
+    used = used if used is not None else set()
     rain_hours = weather["precipitation"]["hours_with_rain"]
     max_prob = weather["precipitation"]["max_probability_pct"] or 0
     if rain_hours >= 6 or max_prob >= 60:
         return "우산은 필수로 챙기세요."
-    if weather["temperature"]["max"] and weather["temperature"]["max"] >= 30:
-        return "낮 시간대는 더위 대비가 필요해요."
+    temp_max = weather["temperature"]["max"]
+    if temp_max:
+        temp_line = _temp_advisory(temp_max, used)
+        if temp_line:
+            return temp_line
+        if temp_max >= 30:
+            return "낮 시간대는 더위 대비가 필요해요."
     return "가벼운 겉옷 하나면 충분해요."
 
 
@@ -255,8 +321,8 @@ def generate_script(weather: dict[str, Any], recommendations: Optional[dict[str,
     city = weather["city"]
     label = CITY_COORDS[city].windy_label if city in CITY_COORDS else city
     periods = weather["periods"]
-    tip = _travel_tip(weather)
     used_advisories: set[str] = set()
+    tip = _travel_tip(weather, used_advisories)
     month = int(periods["this_week"]["date_start"].split("-")[1])
 
     parts = [
