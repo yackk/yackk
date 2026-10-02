@@ -1,4 +1,6 @@
 from weather_studio.script import (
+    _COLD_ADVISORY_POOL,
+    _COLD_SNAP_THRESHOLD_C,
     _RAIN_ADVISORY_POOLS,
     _TEMP_ADVISORY_POOLS,
     _eul_reul,
@@ -213,3 +215,40 @@ def test_travel_tip_uses_each_filled_temp_band():
             "precipitation": {"hours_with_rain": 0, "max_probability_pct": 5},
         }
         assert _travel_tip(weather) in _TEMP_ADVISORY_POOLS[tier_name]
+
+
+def test_cold_advisory_pool_has_ten_unique_phrases():
+    assert len(_COLD_ADVISORY_POOL) == 10
+    assert len(set(_COLD_ADVISORY_POOL)) == 10
+
+
+def test_travel_tip_uses_cold_pool_below_threshold():
+    # GPT/PD review 2026-10-02 (응답대상:2026-10-02 14:30): 한파 is keyed off
+    # the near-term *minimum* temp, not max - a mild-max/cold-min day (e.g.
+    # clear autumn morning) should still get the cold-snap line.
+    cold_weather = {
+        "temperature": {"min": 2.0, "max": 15.0},
+        "precipitation": {"hours_with_rain": 0, "max_probability_pct": 5},
+    }
+    assert _travel_tip(cold_weather) in _COLD_ADVISORY_POOL
+
+
+def test_travel_tip_cold_threshold_boundary():
+    at_threshold = {
+        "temperature": {"min": _COLD_SNAP_THRESHOLD_C, "max": 20.0},
+        "precipitation": {"hours_with_rain": 0, "max_probability_pct": 5},
+    }
+    just_below = {
+        "temperature": {"min": _COLD_SNAP_THRESHOLD_C - 0.1, "max": 20.0},
+        "precipitation": {"hours_with_rain": 0, "max_probability_pct": 5},
+    }
+    assert _travel_tip(at_threshold) not in _COLD_ADVISORY_POOL
+    assert _travel_tip(just_below) in _COLD_ADVISORY_POOL
+
+
+def test_travel_tip_rain_takes_priority_over_cold():
+    rainy_and_cold = {
+        "temperature": {"min": -2.0, "max": 10.0},
+        "precipitation": {"hours_with_rain": 8, "max_probability_pct": 80},
+    }
+    assert _travel_tip(rainy_and_cold) == "우산은 필수로 챙기세요."

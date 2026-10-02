@@ -26,13 +26,22 @@ TTS-reading fixes (from listening to real output, 2026-09-01):
     tier, tracking what's already been used via the `used` parameter
     threaded through one generate_script() call.
 
-Phrase bank (user request, 2026-09-01; rain tiers filled 2026-10-02, 10
-variants each - temperature bands/태풍/한파 pools still pending, same
-drop-in-replacement shape once written):
+Phrase bank (user request, 2026-09-01; filled in installments 2026-10-02,
+10 variants each unless noted - all driven by the near-term weather block,
+each pool independently rotated per script via a shared `used` set so one
+narration never repeats a line even when a tier is mentioned more than once):
   - _RAIN_ADVISORY_POOLS: 0-2mm / 2-4mm / 4mm+ tiers, picked by
-    _rain_advisory_tier(). Each pool stays independently rotated per script
-    via the `used` set, so a single narration never repeats a line even
-    when it mentions the same tier more than once.
+    _rain_advisory_tier() from precipitation data.
+  - _TEMP_ADVISORY_POOLS: all six requested bands (25/27/29/30/33/35도),
+    picked by _temp_advisory_tier() from `temperature.max`.
+  - _COLD_ADVISORY_POOL: one 한파 tier (<5도), picked from `temperature.min`
+    - GPT/PD review 2026-10-02 (응답대상:2026-10-02 14:30): implement this,
+      since it's a real threshold on real forecast data.
+  - 태풍 (typhoon): intentionally NOT implemented. Same review: the near-term
+    weather data has no typhoon-specific signal (WMO weather_code 95/96/99
+    is thunderstorm/hail, not typhoon), and approximating "typhoon" from
+    wind+weather_code risked mislabeling an ordinary storm - left for a
+    future explicit typhoon data source rather than guessed at here.
 """
 
 from __future__ import annotations
@@ -195,6 +204,40 @@ _TEMP_ADVISORY_POOLS: dict[str, list[str]] = {
     ],
 }
 
+# 한파(cold-snap) pool - phrase bank installment 4 (2026-10-02), per GPT/PD
+# review (응답대상:2026-10-02 14:30): implement only this, based on the
+# near-term *minimum* temperature (unlike the heat bands above, which use
+# the max) - keyed off real forecast data rather than a single loose
+# threshold guess, and phrased without exaggeration (measured/practical, not
+# alarmist). 태풍(typhoon) stays unimplemented: the near-term weather data
+# has no typhoon-specific signal (weather_code 95/96/99 is thunderstorm/
+# hail, not typhoon), and GPT flagged that approximating "typhoon" from
+# wind+weather_code risks mislabeling an ordinary storm, undermining the
+# content's credibility - left for a future, explicit typhoon data source.
+_COLD_SNAP_THRESHOLD_C = 5.0
+
+_COLD_ADVISORY_POOL: list[str] = [
+    "아침저녁으로 쌀쌀한 날씨라 겉옷을 든든히 챙기시는 게 좋아요.",
+    "기온이 낮아지는 날이니 목도리나 장갑 같은 방한용품을 준비하세요.",
+    "체감온도가 더 낮게 느껴질 수 있어서 여러 겹 껴입는 걸 추천해요.",
+    "쌀쌀한 날씨가 예상되니 두꺼운 외투 하나는 꼭 챙기시는 게 좋겠어요.",
+    "이른 아침이나 밤 시간대는 꽤 춥게 느껴질 수 있어요.",
+    "찬바람이 불 수 있으니 목이 따뜻한 옷차림을 추천해요.",
+    "기온이 낮은 편이라 실내 위주 일정도 함께 준비해두시면 좋아요.",
+    "손끝이 시릴 수 있는 날씨라 장갑을 챙기시면 한결 편하실 거예요.",
+    "낮과 밤의 기온차가 클 수 있으니 여러 겹 겹쳐 입으시는 게 좋아요.",
+    "추운 날씨가 예상되니 따뜻한 음료 한 잔이 여행에 활력을 더해줄 거예요.",
+]
+
+
+def _cold_advisory(temp_min_c: float, used: set[str]) -> Optional[str]:
+    if temp_min_c >= _COLD_SNAP_THRESHOLD_C:
+        return None
+    candidates = [p for p in _COLD_ADVISORY_POOL if p not in used] or _COLD_ADVISORY_POOL
+    choice = random.choice(candidates)
+    used.add(choice)
+    return choice
+
 
 def _temp_advisory_tier(temp_c: float) -> str:
     for threshold, tier in _TEMP_BAND_THRESHOLDS:
@@ -285,6 +328,11 @@ def _travel_tip(weather: dict[str, Any], used: Optional[set[str]] = None) -> str
     max_prob = weather["precipitation"]["max_probability_pct"] or 0
     if rain_hours >= 6 or max_prob >= 60:
         return "우산은 필수로 챙기세요."
+    temp_min = weather["temperature"].get("min")
+    if temp_min is not None:
+        cold_line = _cold_advisory(temp_min, used)
+        if cold_line:
+            return cold_line
     temp_max = weather["temperature"]["max"]
     if temp_max:
         temp_line = _temp_advisory(temp_max, used)
