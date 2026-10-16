@@ -193,3 +193,80 @@ sandbox, so:
   endpoint. The one real Higgsfield generation call made so far (2026-10-02,
   confirming the pipeline is viable at all) was done manually from an
   MCP-connected session, not from these tests.
+
+## 6. Windy motion rules (prototype, 2026-10-16)
+
+Direction (user + PM, 2026-10-16): the revenue path is regional weather video
+-> regional lodging search/booking -> affiliate fees, so the immediate priority
+is viewing time. Keep Windy's information legible, but make the flat map feel
+dynamic. `windy_director.py` (camera path + frame-stepped capture) and
+`windy_prototype.py` (plan, overlay text, assembly) implement the rules below;
+`scripts/make_windy_prototype.py` renders the 30 s prototype.
+
+**Measured Windy control surface** (live, 2026-10-16): `W.map.map.setView(...,
+{animate:false})` accepts fractional zoom; `W.map.map.flyTo` ignores its
+duration and jumps; `W.store.set('timestamp'|'overlay', ...)` works. Smooth
+motion therefore has to be rendered frame by frame (set camera + forecast time,
+screenshot, encode); the old real-time recorder cannot do it. Every non-map
+element of Windy's page is a direct child of `<body>` and is hidden for capture
+(its search box shows the viewer's auto-detected location - never ship it).
+
+**Reference A - flat 2D motion graphics (Ai-Con Lab, 4:58-5:26).** Backdrop,
+mascot and subtitle bar persist across every change; only the content layer
+moves. Old content leaves and new content enters along the same vector within
+0.5-0.75 s and settles with an ease-out. Rhythm is hold (5-8 s, only the data
+animates) -> short fast move -> hold. Palette: beige paper + deep navy with one
+orange accent (mascot) and yellow keyword highlights in the subtitles. Roles:
+mascot = identity/anchor, panels and charts = information that enters and exits.
+
+**Reference B - 3D-looking explainer (신비한 건축사전).** Almost never still
+(3.7 % of sampled frames are near-static, 68 % change fast; ~1 hard-cut peak
+every 3.4 s). Continuity comes from physical connection instead of cutting
+away: the camera travels through space linking two locations by a shared
+object (pipe -> sink -> pipe) or a fixed centre anchor (a circular opening held
+at screen centre while the contents move), and each shot is a slow dolly. Scale
+climbs a ladder (droplet -> pipe -> building -> street -> skyline -> microscopic)
+so every shot looks different. Palette: ~60 % of frames near-neutral grey;
+among coloured frames 68 % warm (one amber/orange accent = the story object),
+23 % cool blue reserved for night/underground contrast; subtitles white with a
+dark outline at bottom centre. No decorative graphics - the protagonist object
+carries the colour and the continuity.
+
+**Rule 1 - anchor-locked continuous travel.** One unbroken Windy session; the
+map, weather layer and forecast clock never restart. Every shot change is a
+camera move to or from a fixed anchor (Tokyo). Stock footage never hard-cuts in:
+it dissolves in while the map is still diving, starts pushed in and keeps
+pushing, and dissolves out while the camera pulls away.
+
+**Rule 2 - never-still rhythm.** Holds are short and always drifting (push and
+pull alternate shot to shot); moves are eased 1-1.6 s; scale changes by at
+least ~1 zoom level every shot; forecast time flows linearly the whole video.
+
+**Colour.** Windy's grey basemap and blue rain layer stay untouched; the only
+added colour is one amber accent (forecast clock). Footage is tagged "참고 영상
+(스톡) · 현재 날씨 아님" so it is never mistaken for current conditions.
+
+**Measured Windy quirks that shaped the prototype** (2026-10-16): the basemap
+flips from dark grey to a bright street map between zoom 11.2 and 11.6
+(`MAX_SAFE_ZOOM = 11.2`); a layer switch changes the whole frame in one frame
+(a camera move does not hide it, so switches are placed under opaque footage);
+rain interpolates smoothly between forecast steps but temperature is stepped
+every 3 forecast hours (a visible colour pop about every 2 s at 1.5 h/s); the
+wide shots have rich rain but Kanto is empty this week, hence the temperature
+layer for the regional section.
+
+**Prototype result.** `output/windy_motion_prototype/2026-10-16-v3/prototype_30s.mp4`
+(1920x1080, 30 fps, 30.03 s, 901 frames, 0 frozen frames, ~4.4 min to render).
+Old recorder for comparison (`before_old_capture.mp4`): ~0.2 mean frame diff per
+second (near-static) and the full Windy UI including the viewer's detected
+location; new: 1-3 on moves, ~0.1-0.2 only on short holds, UI fully hidden.
+
+**Not solved yet.** (1) Camera work costs ~0.3 s/frame at 1080p. (2) Layer
+changes cannot be cross-faded inside Windy; next step is rendering two layer
+passes and cross-fading in ffmpeg, and picking layers that interpolate. (3) The
+temperature layer is full-frame saturated yellow/orange/green, which breaks the
+"neutral + one accent" palette and lowers contrast of the amber clock; the
+amber accent is only clean on the grey/rain shots. (4) The stock clips carry an
+Artlist watermark (preview files) - replace with licensed files before any
+publishing. (5) Windy's terms on automated capture are unreviewed (spec 16-2).
+(6) No narration or captions in the prototype.

@@ -97,6 +97,27 @@ def _dismiss_cookie_banner(page) -> None:
             continue
 
 
+# Windy's own page chrome (search box, local-forecast panel, menu, timeline,
+# logo) is a set of direct children of <body> next to #map-container. The search
+# box and forecast panel show the viewer's auto-detected location (seen live
+# 2026-10-16), so the recording must never include them. Guarded on
+# #map-container so non-Windy pages (the local test fixtures) are untouched.
+_HIDE_CHROME_JS = """() => {
+  if (!document.getElementById('map-container')) return false;
+  const s = document.createElement('style');
+  s.textContent = 'body > *:not(#map-container) { display: none !important; }';
+  document.head.appendChild(s);
+  return true;
+}"""
+
+
+def _hide_page_chrome(page) -> bool:
+    try:
+        return bool(page.evaluate(_HIDE_CHROME_JS))
+    except Exception:
+        return False
+
+
 def _try_play_timeline(page) -> bool:
     """Click the play/pause control and confirm it actually started playing.
 
@@ -197,6 +218,7 @@ def capture_windy_video(
         "source_url": target_url,
         "requested_duration_sec": duration_sec,
         "played_animation": False,
+        "chrome_hidden": False,
         "animation_method": None,
         "status": "failed",
         "output_path": None,
@@ -217,7 +239,8 @@ def capture_windy_video(
                 _dismiss_cookie_banner(page)
 
                 started = time.monotonic()
-                played = _try_play_timeline(page)
+                played = _try_play_timeline(page)  # must precede hiding: the play control lives in the chrome
+                status["chrome_hidden"] = _hide_page_chrome(page)
                 _perform_camera_movement(page, viewport)
 
                 elapsed_ms = int((time.monotonic() - started) * 1000)

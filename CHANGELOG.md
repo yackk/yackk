@@ -1,5 +1,24 @@
 # CHANGELOG.md
 
+## Windy motion prototype (2026-10-16)
+
+Driven by a PM direction change (regional weather video -> lodging booking ->
+affiliate fees; first priority is viewing time via a more dynamic Windy screen).
+
+- New `windy_director.py`: eased camera paths (hold/move with alternating
+  push/pull drift), frame-stepped Windy capture (Windy's `flyTo` ignores its
+  duration), forecast clock that never resets, layer schedule.
+- New `windy_prototype.py` + `scripts/make_windy_prototype.py`: 30 s plan,
+  amber forecast clock / "stock footage" tag / data credit via ASS subtitles,
+  footage dissolved in and out over the continuing map. Zero cost: no Higgsfield
+  credits used; footage is two existing Artlist clips.
+- `windy_capture.py`: now hides Windy's page chrome after clicking play. The old
+  recordings showed the viewer's auto-detected location and local forecast.
+- Evidence and rules (two reference videos analysed frame by frame, measured
+  Windy limits) are in ARCHITECTURE.md section 6.
+- Tests: 74 -> 97 (camera math, plan invariants such as zoom cap and layer
+  switches under footage, ASS/filter graph, a real ffmpeg assembly, UI hiding).
+
 ## Unattended dev loop session: Higgsfield + phrase bank (2026-10-02)
 
 Weather Studio was folded into a GPT↔Claude autonomous-collaboration

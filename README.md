@@ -74,7 +74,7 @@ card instead of being skipped, so `final/output.mp4` always gets produced.
 pytest tests/ -v
 ```
 
-70 tests, no live network or paid API calls required — Windy/weather/Veo/
+97 tests, no live network or paid API calls required — Windy/weather/Veo/
 Typecast/Places/Higgsfield calls are all validated against local fixtures
 and injected fakes (see `ARCHITECTURE.md` "Testing strategy" for why, and
 what still needs a live-network smoke test before production use; most of

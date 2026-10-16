@@ -75,3 +75,36 @@ def test_capture_failure_is_reported_not_raised(tmp_path):
     assert status["status"] == "failed"
     assert status["error"]
     assert not output_path.exists()
+
+
+def test_hide_page_chrome_hides_everything_but_the_map_on_a_windy_like_page():
+    from playwright.sync_api import sync_playwright
+
+    from weather_studio.windy_capture import _hide_page_chrome, _resolve_chromium
+
+    html = (
+        "<body><section id='map-container'>map</section>"
+        "<div id='search'>viewer-location</div><div id='bottom-wrapper'>timeline</div></body>"
+    )
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=_resolve_chromium(), headless=True)
+        page = browser.new_page()
+        page.set_content(html)
+        assert _hide_page_chrome(page) is True
+        assert page.is_visible("#map-container")
+        assert not page.is_visible("#search") and not page.is_visible("#bottom-wrapper")
+        browser.close()
+
+
+def test_hide_page_chrome_leaves_non_windy_pages_untouched():
+    from playwright.sync_api import sync_playwright
+
+    from weather_studio.windy_capture import _hide_page_chrome, _resolve_chromium
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=_resolve_chromium(), headless=True)
+        page = browser.new_page()
+        page.set_content("<body><div id='anything'>hello</div></body>")
+        assert _hide_page_chrome(page) is False
+        assert page.is_visible("#anything")
+        browser.close()
