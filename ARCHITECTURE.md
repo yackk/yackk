@@ -270,3 +270,19 @@ amber accent is only clean on the grey/rain shots. (4) The stock clips carry an
 Artlist watermark (preview files) - replace with licensed files before any
 publishing. (5) Windy's terms on automated capture are unreviewed (spec 16-2).
 (6) No narration or captions in the prototype.
+
+**Windy terms review (2026-10-16, from Windy's General Terms of Use; read via a
+summarising fetch, so confirm the exact wording before relying on it).**
+- 4.6 lists "crawling ... or otherwise using any automated means" as misuse -
+  driving the site with a headless browser is automated access, even though the
+  prototype is a single short session. Highest-risk point, still open.
+- Section 8 explicitly allows screenshots/video/GIFs of Windy visualizations in
+  video productions, commercial or non-commercial (8.1, 8.6.1), but 8.5 excludes
+  the weather *radar* overlay and webcam images (we use the model *rain* layer,
+  not radar - keep it that way), 8.4.3 forbids modifying the visualization beyond
+  scaling (we hide Windy's UI chrome and overlay our own text), and 8.7.2 bars
+  promotional/advertising use unless arranged with Windy in advance - the
+  lodging-affiliate goal likely counts, so ask Windy before launch.
+- 8.4.1 requires a source credit ("Source: Windy.com", logo preferred); our
+  small credit line is the minimum and the logo is currently hidden.
+- 8.3: Windy can revoke permission at any time.

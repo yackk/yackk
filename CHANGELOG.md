@@ -2,6 +2,13 @@
 
 ## Windy motion prototype (2026-10-16)
 
+**v4 (PM row 25 follow-up):** rain-only layer with the forecast window starting
++66 h so a real storm arrives on screen, region chips (아시아·태평양 → 일본 → 간토
+→ 시부야 → 도쿄만 → 아키하바라 → 일본 전체), dark-box clock, two stock-footage
+dissolves, Korean subtitles with amber keywords and macOS `say` (voice Yuna)
+narration. `synthesize_say` now fails loudly if a voice yields an empty file
+(the earlier default "Flo" produced silent audio). Zoom stays <= 11.2.
+
 Driven by a PM direction change (regional weather video -> lodging booking ->
 affiliate fees; first priority is viewing time via a more dynamic Windy screen).
 

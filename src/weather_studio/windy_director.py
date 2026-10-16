@@ -169,6 +169,7 @@ def capture_continuous_session(
     settle_ms: int = 140,
     overlay_schedule: Sequence[tuple[float, str]] = (),
     overlay_settle_ms: int = 800,
+    start_offset_hours: float = 0.0,
     prewarm: bool = True,
     on_progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, Any]:
@@ -200,8 +201,9 @@ def capture_continuous_session(
             page.wait_for_timeout(6000)
             page.add_style_tag(content=_HIDE_UI_CSS)
             page.evaluate("() => { try { W.store.set('particlesAnim', 'off'); } catch (e) {} }")
-            start_ts = int(page.evaluate("() => W.store.get('timestamp')"))
+            start_ts = int(page.evaluate("() => W.store.get('timestamp')")) + int(start_offset_hours * 3600 * 1000)
             status["start_timestamp_ms"] = start_ts
+            status["start_offset_hours"] = start_offset_hours
 
             current_overlay = {"name": None}
 
