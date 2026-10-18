@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Windy mock (test fixture)</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0b1e3d; overflow: hidden; }
+  #cookie-banner {
+    position: fixed; bottom: 0; left: 0; right: 0; background: #222; color: #fff;
+    padding: 12px; font-family: sans-serif; z-index: 10;
+  }
+  .play-pause {
+    position: fixed; top: 16px; left: 16px; z-index: 10; width: 32px; height: 32px;
+    background: #444;
+  }
+  .play-pause.checkbox--off { background: #888; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+  <!-- Stands in for Windy's real cookie-consent banner so the capture code's
+       dismiss-banner selector logic gets exercised end-to-end. -->
+  <div id="cookie-banner">
+    We use cookies. <button onclick="document.getElementById('cookie-banner').remove()">Accept</button>
+  </div>
+
+  <!-- Mirrors the real Windy timeline control confirmed live 2026-08-31:
+       a <div class="play-pause ... checkbox--off">, not a <button>. Playing
+       state is the presence/absence of checkbox--off, toggled on click. -->
+  <div class="play-pause checkbox--off" onclick="toggleAnimation()"></div>
+
+  <canvas id="radar" width="1280" height="720"></canvas>
+
+  <script>
+    const canvas = document.getElementById('radar');
+    const ctx = canvas.getContext('2d');
+    const playPause = document.querySelector('.play-pause');
+    let running = false;
+    let drops = Array.from({length: 200}, () => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      speed: 4 + Math.random() * 6,
+    }));
+
+    function toggleAnimation() {
+      running = !running;
+      playPause.classList.toggle('checkbox--off', !running);
+    }
+
+    // Mirrors the arrow-key timeline-stepping fallback Windy's community
+    // forum recommends: each press nudges the frame forward once, even
+    // while paused, so the fallback path in windy_capture.py has something
+    // real to verify against.
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') {
+        for (const d of drops) d.y += d.speed;
+      }
+    });
+
+    function frame() {
+      ctx.fillStyle = '#0b1e3d';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (running) {
+        ctx.strokeStyle = 'rgba(120,180,255,0.8)';
+        for (const d of drops) {
+          ctx.beginPath();
+          ctx.moveTo(d.x, d.y);
+          ctx.lineTo(d.x, d.y + 10);
+          ctx.stroke();
+          d.y += d.speed;
+          if (d.y > canvas.height) d.y = 0;
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+    frame();
+  </script>
+</body>
+</html>

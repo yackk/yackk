@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Windy mock, no play control (test fixture)</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0b1e3d; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+  <!-- Deliberately has no .play-pause element and no cookie banner, so
+       capture_windy_video()'s _try_play_timeline() fails to find anything to
+       click and the arrow-key fallback (_step_timeline_with_arrow_keys) is
+       the only thing driving the visible motion. Exercises the fallback path
+       documented in windy_capture.py / recommended by Windy's community
+       forum for when the play control can't be driven directly. -->
+  <canvas id="radar" width="1280" height="720"></canvas>
+
+  <script>
+    const canvas = document.getElementById('radar');
+    const ctx = canvas.getContext('2d');
+    let drops = Array.from({length: 200}, () => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      speed: 4 + Math.random() * 6,
+    }));
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') {
+        for (const d of drops) d.y += d.speed;
+      }
+    });
+
+    function frame() {
+      ctx.fillStyle = '#0b1e3d';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = 'rgba(120,180,255,0.8)';
+      for (const d of drops) {
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x, d.y + 10);
+        ctx.stroke();
+      }
+      requestAnimationFrame(frame);
+    }
+    frame();
+  </script>
+</body>
+</html>
